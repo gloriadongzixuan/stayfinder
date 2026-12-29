@@ -1,0 +1,163 @@
+@import "tailwindcss";
+body {
+  background: #f7f5ef;
+  color: #201f1b;
+  font-family: Arial, sans-serif;
+}
+#root {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+header,
+footer {
+  padding: 24px 4%;
+}
+strong,
+h1,
+h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  letter-spacing: -0.055em;
+  font-weight: 600;
+}
+strong {
+  font-size: 26px;
+}
+main {
+  width: min(760px, 90%);
+  margin: auto;
+  padding: 7vh 0 10vh;
+}
+h1 {
+  font-size: clamp(36px, 8vw, 82px);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.intro {
+  margin: 24px 0 40px;
+  color: #56544f;
+  font-size: clamp(17px, 2vw, 21px);
+}
+.composer {
+  background: white;
+  border: 1px solid #d6d4cb;
+  padding: 22px;
+  border-radius: 10px;
+}
+.composer:focus-within,
+.drag {
+  border-color: #284c3d;
+}
+.drag {
+  background: #edf3ea;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 100px;
+  font-size: 18px;
+  outline: none;
+  field-sizing: content;
+  max-height: 320px;
+}
+textarea::placeholder {
+  color: #77756e;
+}
+button,
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.action {
+  padding: 12px 20px;
+  background: #284c3d;
+  color: white;
+  border-radius: 6px;
+}
+.action:hover {
+  background: #16372a;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.action:disabled {
+  opacity: 1;
+  color: #57554d;
+  background: #e6e4dc;
+}
+button svg,
+.action svg {
+  width: 19px;
+}
+.upload:hover,
+a:hover {
+  color: #284c3d;
+  text-decoration: underline;
+}
+a.action:hover {
+  color: white;
+}
+.privacy,
+footer {
+  font-size: 14px;
+  color: #66645d;
+  margin-top: 16px;
+}
+h2 {
+  font-size: 32px;
+}
+section {
+  border-top: 1px solid #d6d4cb;
+  margin-top: 28px;
+  padding-top: 22px;
+}
+section p {
+  color: #57554d;
+}
+input[type="text"],
+input[readonly] {
+  background: white;
+  padding: 13px;
+  width: 100%;
+  border: 1px solid #ccc;
+  margin: 12px 0;
+}
+select {
+  padding: 8px;
+  background: #f7f5ef;
+}
+@media (max-width: 540px) {
+  .composer {
+    padding: 14px;
+  }
+  .action {
+    padding: 10px 12px;
+  }
+  button,
+  .privacy {
+    font-size: 14px;
+  }
+  .intro {
+    margin: 20px 0 28px;
+  }
+  textarea {
+    font-size: 16px;
+  }
+  main {
+    padding: 4vh 0;
+  }
+  header,
+  footer {
+    padding: 18px 5%;
+  }
+}
+.previews{display:flex;flex-wrap:wrap;gap:14px;margin:2px 0 18px}
+.thumb{position:relative;width:82px;height:92px;border-radius:6px;background:#f4f2ef;border:1px solid #dedbd4}
+.thumb img{width:100%;height:100%;object-fit:contain}
+.thumb button{position:absolute;top:-8px;right:-8px;min-height:26px;width:26px;justify-content:center;border-radius:50%;background:white;box-shadow:0 1px 4px #19191533}
+.thumb svg{width:15px}

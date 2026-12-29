@@ -155,3 +155,24 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# StayFinder local files and generated assets
+dist/
+public/ocr/
+.env*
+.dev.vars*
+.wrangler/
+.DS_Store
+*.pem
+*.key
+*.local
+*.zip
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.heic
+coverage/
+playwright-report/
+test-results/
+public/notices.txt

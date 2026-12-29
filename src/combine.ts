@@ -1,0 +1,39 @@
+import { imageQuery, suppliedLinks } from "./match.ts";
+import { clues } from "./search.ts";
+
+export type Evidence = { words: string; details: string };
+const fold = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+const structured = (s: string) => /top\s*\d+\s*%|(?:room|suite|house|apartment|home|condo|loft|hotel) in .+,/i.test(s);
+
+// A screenshot with a heading is stronger than isolated text in an interior photo.
+// Extra clues must not become mandatory title words.
+export function combine(text: string, scans: string[]): Evidence {
+  const direct = suppliedLinks(text);
+  const links = direct.length ? direct : suppliedLinks(scans.join("\n"));
+  if (links.length > 1) throw Error("conflict");
+  if (links.length) return {words:links[0].url,details:""};
+  const notes = clues(text);
+  const evidence = scans.map(raw => ({
+    words: imageQuery(raw, true), heading: structured(raw),
+  })).filter(x => x.words && (x.heading || /[\p{L}]{4,}/u.test(x.words)));
+  const names = evidence.filter(x=>x.heading);
+  const options = names.length ? names : evidence;
+  options.sort((a,b)=>b.words.length-a.words.length);
+  const first = names.length ? options[0]?.words : notes || options[0]?.words;
+  if (!first) throw Error("unreadable");
+  const primary = fold(first);
+  const extra = new Set<string>();
+  for (const value of [notes,...evidence.map(e=>e.words)]) {
+    const key=fold(value);
+    if (!key || primary.includes(key) || /@|tvly-|https?:|(?:\d[ .()-]*){7}/i.test(value)) continue;
+    if (!names.length || value===notes || names.some(n=>n.words===value) || /^(?:room|guest suite|home|entire .+) in /i.test(value))
+      extra.add(value);
+  }
+  // Don't silently return one of two unrelated screenshot headings.
+  for (const n of names) {
+    const parts=n.words.split(/\s+/).map(fold).filter(w=>w.length>2);
+    if (parts.length>=3 && parts.filter(w=>primary.includes(w)).length<Math.ceil(parts.length/2))
+      throw Error("conflict");
+  }
+  return {words:first,details:[...extra].join(" ").slice(0,120)};
+}
