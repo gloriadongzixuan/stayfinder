@@ -22,7 +22,7 @@ export async function deepSearch(db,key,words,details="",images=[]) {
     if(words)jobs.push(searchRows(db,headers,hint,details,""));
     const batches=await Promise.all(jobs);
     const textRows=words?batches.pop():[];
-    return matchPhotos(details||hint,batches,textRows);
+    return matchPhotos(hint,batches,textRows,details);
   }
   const rows=await searchRows(db,headers,words,details,"");
   const host=words.match(/^hosted by (.+)$/i)?.[1];
@@ -55,15 +55,17 @@ async function searchRows(db,headers,words,details,image) {
   return rows;
 }
 
-function matchPhotos(words,batches,textRows){
+function matchPhotos(words,batches,textRows,details){
   const votes=new Map();
   for(const batch of batches){
     const urls=new Set(batch.filter(r=>Number.isFinite(r.score)&&r.score>=1.5).map(r=>r.url));
     for(const url of urls)votes.set(url,(votes.get(url)||0)+1);
   }
   const textIds=new Set(textRows.map(r=>r.url));
-  const named=words ? ranked(words,textRows) : [];
-  const uniqueName=named.length&&named[0].score!==named[1]?.score?named[0].url:"";
+  const host=words.match(/^hosted by (.+)$/i)?.[1];
+  const named=ranked(details||words,textRows);
+  const uniqueName=host?hostMatches(host,details,textRows):
+    named.length&&named[0].score!==named[1]?.score?named[0].url:"";
   const candidates=[...votes].map(([url,count])=>({
     url, count, shared:textIds.has(url), score:2*count+Number(textIds.has(url))
   })).sort((a,b)=>b.score-a.score);
@@ -73,7 +75,7 @@ function matchPhotos(words,batches,textRows){
   if(best && (best.count>=2||best.shared||(!words&&batches.length===1&&votes.size===1)))
     return [{url:best.url,title:"Possible match · check the photos"}];
   // A distinctive title can still succeed when photos have no indexed source.
-  if(!best && uniqueName && (words.trim().split(/\s+/).length>=3||words.length>=10))
+  if(!best && uniqueName && (host||(details||words).trim().split(/\s+/).length>=3||(details||words).length>=10))
     return [{url:uniqueName,title:"Possible Airbnb listing"}];
   throw new NoMatch(batches.some(b=>b.length)?"visual-weak":"visual-empty");
 }

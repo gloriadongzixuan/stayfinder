@@ -145,3 +145,20 @@ assert.equal((await (await together(photos.slice(0,2))).json()).results[0].url,"
 mode="empty";
 assert.equal((await (await together(photos)).json()).reason,"visual-empty");
 console.log("Passed joint photo/text search, cross-region agreement, duplicate votes, ties, consent and quotas.");
+
+import {imageEvidence} from "../src/combine.ts";
+const heading="[Top 5%] Maple Blue Cottage\nRoom in Kyoto, Japan";
+assert.equal(imageEvidence("",[heading]).words,"Maple Blue Cottage Kyoto");
+const combined=imageEvidence("京都 靠近车站",[heading]);
+assert.equal(combined.words,"京都 靠近车站");
+assert.equal(combined.details,"Maple Blue Cottage Kyoto");
+assert.equal(imageEvidence("青森",[]).words,"青森");
+assert.equal(imageEvidence("",[]).words,"");
+assert.equal(imageEvidence("https://www.airbnb.com/rooms/111?token=secret",[]).link,"https://www.airbnb.com/rooms/111");
+sql.exec("DELETE FROM stay_limits");
+requests.length=0;
+mode="agree";
+assert.equal((await (await together(photos,true,"")).json()).results[0].url,"https://www.airbnb.com/rooms/222");
+assert.equal(requests.length,3);
+assert.ok(requests.every(r=>r.type==="image_to_image"));
+console.log("Passed image-only routing and combined screenshot clues.");

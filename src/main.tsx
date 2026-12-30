@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Github, ImagePlus, ArrowUpRight, Copy, X } from "lucide-react";
-import { combine } from "./combine";
+import { combine, imageEvidence } from "./combine";
 import {
   suppliedLinks,
   remote,
@@ -64,11 +64,13 @@ function Thumb({file, disabled, remove, index}: {file:File; disabled:boolean; re
   </div>;
 }
 
+const MAX_IMAGES=5;
+
 function App() {
   const [text,setText]=useState("");
   const [files,setFiles]=useState<File[]>([]);
   const consent=useRef<HTMLDialogElement>(null);
-  const mixed=files.length>0 && !!text.trim() && !suppliedLinks(text).length;
+  const mixed=files.length>0 && !!text.trim();
   const [drag,setDrag]=useState(false);
   const [busy,setBusy]=useState(false);
   const [info,setInfo]=useState("");
@@ -107,16 +109,18 @@ function App() {
     if(pending.current||!list.length)return;
     clear();
     const next=[...files];
-    let invalid=0;
+    let invalid=0,overflow=false;
     for(const file of Array.from(list)){
       if(!["image/jpeg","image/png","image/webp"].includes(file.type)||!file.size||file.size>12*1024*1024){invalid++;continue;}
+      if(next.length>=MAX_IMAGES){overflow=true;continue;}
       next.push(file);
     }
     cached.current=null;
     setFiles(next);
-    if(invalid)setInfo("Some files were skipped. Add JPG, PNG or WebP images up to 12 MB each.");
+    if(overflow)setInfo("Only five images fit. Extra images were skipped.");
+    else if(invalid)setInfo("Some files were skipped. Add JPG, PNG or WebP images up to 12 MB each.");
   }
-  async function submit(visual=false){
+  async function submit(){
     if(pending.current || wait || (!text.trim()&&!files.length))return;
     const request=new AbortController();
     pending.current=request;
@@ -132,39 +136,26 @@ function App() {
       const given=suppliedLinks(text);
       if(!given.length&&text.trim().length>240){setInfo("Use up to 240 characters.");return;}
       if(given.length>1)throw Error("conflict");
-      if(visual&&files.length&&!given.length){
-        if(files.length>5){setInfo("Choose up to five photos for visual search.");return;}
-        setInfo("Searching by photo…");
+      if(files.length){
+        setInfo("Preparing images…");
         const images:string[]=[];
         for(const file of files){
           images.push(await photoQuery(file));
           if(stale())return;
         }
-        // Keep recognizable listing headings when a screenshot accompanies photos.
-        let heading="";
-        if(text.trim()){
-          const scans=await scan().catch(()=>[]);
-          if(stale())return;
-          const titles=scans.filter(s=>/top\s*\d+\s*%|(?:room|suite|house|apartment|home|condo|loft|hotel) in .+,/i.test(s));
-          if(titles.length){
-            const clue=combine("",titles).words;
-            if(!suppliedLinks(clue).length)heading=clue.slice(0,120);
-          }
-        }
-        setInfo("Searching photos and clues…");
-        const [result]=await remote(text.trim(),timed(45000),heading,images);
+        // Local OCR supplements the photos. A blank or failed scan never drops them.
+        const scans=await scan().catch(()=>[]);
         if(stale())return;
+        const evidence=imageEvidence(text,scans);
+        setInfo(mixed?"Searching images and text…":"Searching images…");
+        const [result]=await remote(evidence.words,timed(45000),evidence.details,images);
+        if(stale())return;
+        if(result && evidence.link && result.url!==evidence.link)throw Error("conflict");
         if(result){setHit(result);setInfo("Check this match on Airbnb before saving.");}
         else setInfo("No clear photo match.");
         return;
       }
-      let scans:string[]=[];
-      if(!given.length && files.length){
-        setInfo("Reading screenshots…");
-        scans=await scan();
-        if(stale())return;
-      }
-      const {words,details}=combine(text.trim(),scans);
+      const {words,details}=combine(text.trim(),[]);
       const direct=suppliedLinks(words);
       if(direct.length){
         setHit(direct[0]);
@@ -222,7 +213,7 @@ function App() {
       <main>
         <h1>Find the stay you saw.</h1>
         <p className="intro">
-          Add screenshots, a name or a link. Include any details you remember.
+          Add up to {MAX_IMAGES} photos or screenshots, enter text, or use both. Share as much detail as you can, like the name, location or a distinctive feature.
         </p>
         <div
           className={"composer " + (drag ? "drag" : "")}
@@ -273,44 +264,38 @@ function App() {
               }}
             />
             <button
-              disabled={busy}
+              disabled={busy || files.length>=MAX_IMAGES}
               className="upload"
               onClick={() => picker.current?.click()}
             >
               <ImagePlus />
-              {files.length ? "Add more" : "Add screenshots"}
+              {files.length ? (files.length===MAX_IMAGES ? "Images" : "Add more") : "Add images"}
+              <span aria-live="polite">{files.length}/{MAX_IMAGES}</span>
             </button>
             <button
               className="action"
               disabled={busy || wait>0 || (!text.trim() && !files.length)}
-              onClick={() => mixed ? consent.current?.showModal() : void submit()}
+              onClick={() => files.length ? consent.current?.showModal() : void submit()}
             >
               {busy ? "Searching…" : wait ? "Retry in "+wait+"s" : "Find my stay"} <ArrowUpRight />
             </button>
           </div>
         </div>
-        {files.length>0 && !mixed && !text.trim() && (
-          <button className="privacy" disabled={busy||wait>0}
-            onClick={()=>consent.current?.showModal()}>Search by photo</button>
-        )}
         <dialog ref={consent} aria-labelledby="consent-title"
           style={{margin:"auto",padding:"1.5rem",borderRadius:12,width:"min(90%, 26rem)",color:"inherit"}}>
-          <h2 id="consent-title">{mixed?"Search photos and text?":"Search by photo?"}</h2>
+          <h2 id="consent-title">{mixed?"Search images and text?":"Search images?"}</h2>
           <p className="privacy">
-            {files.length>5 ? "Use up to five photos at a time. Remove some photos or search text only." :
-              "Share "+files.length+" compressed "+(files.length===1?"image":"images")+
-              (mixed?" and search terms":"")+" with a third-party search service for this search. Avoid faces and personal details."}
+            This sends {files.length} compressed {files.length===1?"image":"images"} and search terms to a third-party search service. Crop out faces and private details first.
           </p>
           <div className="flex flex-wrap gap-3 mt-4">
-            {files.length<=5 && <button className="action" onClick={()=>{
-              consent.current?.close(); void submit(true);
-            }}>{mixed?"Search both":"Search photos"}</button>}
-            {mixed && <button onClick={()=>{consent.current?.close();void submit();}}>Keep images private</button>}
+            <button className="action" onClick={()=>{
+              consent.current?.close(); void submit();
+            }}>{mixed?"Search both":"Search images"}</button>
             <button onClick={()=>consent.current?.close()}>Cancel</button>
           </div>
         </dialog>
         <p className="privacy">
-          Search terms are shared with search providers. Images stay on your device unless you choose photo search.
+          Search terms and confirmed images are shared with search providers.
         </p>
         <div ref={output} className="mt-3">
           <p role="status">{info}</p>

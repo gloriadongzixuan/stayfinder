@@ -6,15 +6,15 @@ A friend sends you a screenshot of a guesthouse. You remember the name and the c
 
 ## How it works
 
-1. Drop, paste or select screenshots of the same stay. You can also enter a name, city or short description.
-2. Click **Find my stay**. Adding or editing a screenshot never triggers a search.
+1. Enter a name, city or description, add up to five images of the same stay, or do both.
+2. Click **Find my stay**. Confirm before sharing images. Adding or editing clues never starts a search.
 3. Check the suggested room on Airbnb, then use the heart there to save it. You can also copy the clean room URL.
 
-Already have a full Airbnb room link? StayFinder strips tracking parameters in the browser without calling a search service.
+Submitting a full Airbnb room link on its own? StayFinder strips tracking parameters in the browser without calling a search service.
 
 ## What the app can find
 
-StayFinder reads **text in images**. A screenshot showing the title and city works best. For a photo of an interior with no readable text, add a name or other distinctive clues. On a configured Pages deployment you can opt in to visual search for up to five room photos. With photos and typed clues, choose **Search both** to compare visual results against a separate text search. The local CLI supports text search only.
+The hosted app chooses the search from the inputs. Text alone uses web search. Images use visual search with any recognizable listing or host clues extracted on the device. If a description is present, StayFinder searches each distinct image with those clues and runs a separate text query. It compares results by Airbnb room ID. Canceling image sharing cancels the search. The local CLI supports text search only.
 
 The browser runs Tesseract locally. It loads English, French, Spanish, Simplified Chinese, Japanese and Korean plus up to two supported browser preferences. The build includes 18 OCR models covering 17 languages, counting both Chinese scripts together.
 
@@ -41,7 +41,7 @@ For frontend development, leave the local server running and use `npm run dev` i
 
 ## Privacy and limits
 
-By default images stay in the browser. Typed and extracted search terms may go to the server and Tavily, then optionally DeepSeek after an inconclusive search. Explicit photo search sends compressed JPEGs and the typed clues to DeepSeek through the server. Only share images you have permission to use. Crop personal details out first. Each online submission can use up to two Basic search credits. The public configuration uses Cloudflare D1 for shared quota counters. Optional paid search uses a separate monthly counter. See DEPLOY.md before enabling it. Five submissions per IP address per UTC day are allowed. People on the same network can share that limit.
+Images stay in the browser until confirmation. Text-only clues go to the server and Tavily, then optionally DeepSeek after an inconclusive search. Confirmed image searches send compressed JPEGs and typed or extracted clues to DeepSeek through the server. Only share images you have permission to use. Crop personal details out first. Each online submission can use up to two Basic search credits. The public configuration uses Cloudflare D1 for shared quota counters. Optional paid search uses a separate monthly counter. See DEPLOY.md before enabling it. Five submissions per IP address per UTC day are allowed. People on the same network can share that limit.
 
 [Privacy and usage](public/privacy.html) · [Cloudflare deployment](DEPLOY.md) · [Third-party notices](NOTICES.txt)
 

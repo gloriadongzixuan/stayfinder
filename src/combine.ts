@@ -44,3 +44,25 @@ export function combine(text: string, scans: string[]): Evidence {
   }
   return {words:first,details:[...extra].join(" ").slice(0,120)};
 }
+
+// Keep manual descriptions intact even when an image contains a URL or a title.
+// Never send booking parameters or share tokens with visual search providers.
+export function imageEvidence(text:string, scans:string[]){
+  const links=suppliedLinks([text,...scans].join("\n"));
+  if(links.length>1)throw Error("conflict");
+  const link=links[0]?.url;
+  const notes=clues(text);
+  const clean=scans.map(s=>s.replace(/https?:\/\/[^\s]+/gi,""));
+  const headings=clean.filter(structured);
+  const cards=clean.filter(s=>hostCard(s));
+  if(headings.length){
+    const title=combine("",headings).words;
+    if(title)return {words:notes||title,details:notes?title.slice(0,120):"",link};
+  }
+  if(cards.length){
+    const profile=combine("",cards);
+    if(notes)return {words:notes,details:[profile.words,profile.details].join(" ").slice(0,120),link};
+    return {...profile,link};
+  }
+  return {words:notes,details:"",link};
+}
