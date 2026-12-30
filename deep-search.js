@@ -4,7 +4,7 @@ import { ranked, SearchLimit } from "./src/match.ts";
 import { hostMatches } from "./src/host.ts";
 import { listing } from "./src/search.ts";
 
-export async function deepSearch(db,key,words,details="",image="") {
+export async function deepSearch(db,key,words,details="",images=[]) {
   const headers={Authorization:"Bearer "+key,"Content-Type":"application/json"};
   const balance=await fetch("https://api.deepseek.com/user/balance",{
     headers,redirect:"error",signal:AbortSignal.timeout(4500)
@@ -14,6 +14,26 @@ export async function deepSearch(db,key,words,details="",image="") {
   if(account.is_available!==true || !Array.isArray(account.balance_infos) ||
      account.balance_infos.length!==1 || account.balance_infos[0]?.currency!=="CNY" ||
      !(Number(account.balance_infos[0].total_balance)>=0.005)) throw new BudgetStop("ds-offline");
+  // A description is a clue, not necessarily the verbatim title of the listing.
+  const hint=words.normalize("NFKC").replace(/^(?:这家|這家|这是一家|這是一家)?(?:是)?(?:位于|位於|在)/u,"")
+    .replace(/的(?:一家)?(?:民宿|旅馆|旅館|住宿|房源)[。！!]?$/u,"").trim()||words;
+  if(images.length){
+    const jobs=images.map(image=>searchRows(db,headers,hint,details,image));
+    if(words)jobs.push(searchRows(db,headers,hint,details,""));
+    const batches=await Promise.all(jobs);
+    const textRows=words?batches.pop():[];
+    return matchPhotos(details||hint,batches,textRows);
+  }
+  const rows=await searchRows(db,headers,words,details,"");
+  const host=words.match(/^hosted by (.+)$/i)?.[1];
+  const hits=ranked(words,rows);
+  const url=host?hostMatches(host,details,rows):
+    hits.length&&hits[0].score!==hits[1]?.score?hits[0].url:"";
+  if(!url)throw new NoMatch(host?"host":rows.length?"weak":"no-room");
+  return [{url,title:"Possible Airbnb listing"}];
+}
+
+async function searchRows(db,headers,words,details,image) {
   const host=words.match(/^hosted by (.+)$/i)?.[1];
   const terms=[host||words,details].join(" ").replace(/[^\p{L}\p{N}\p{M} '-]/gu," ").replace(/\s+/g," ").trim();
   const query=(host?'"'+host.replace(/[^\p{L}\p{M} .'-]/gu," ")+'" '+details.replace(/[^\p{L}\p{N} ]/gu," "):terms);
@@ -32,16 +52,28 @@ export async function deepSearch(db,key,words,details="",image="") {
     content:[r.snippet,r.summary].filter(x=>typeof x==="string").join(" ").slice(0,1600),
     score:r.rerank_score
   }));
-  let url="";
-  if(host)url=hostMatches(host,details,rows);
-  else if(image&&!terms){
-    // A relevance score is not proof of identity. Only suggest a unique strong source.
-    const ids=new Set(rows.filter(r=>Number.isFinite(r.score)&&r.score>=1.5).map(r=>r.url));
-    if(ids.size===1)url=[...ids][0];
-  } else {
-    const hits=ranked(words,rows);
-    if(hits.length&&hits[0].score!==hits[1]?.score)url=hits[0].url;
+  return rows;
+}
+
+function matchPhotos(words,batches,textRows){
+  const votes=new Map();
+  for(const batch of batches){
+    const urls=new Set(batch.filter(r=>Number.isFinite(r.score)&&r.score>=1.5).map(r=>r.url));
+    for(const url of urls)votes.set(url,(votes.get(url)||0)+1);
   }
-  if(!url)throw new NoMatch(host?"host":rows.length?"weak":"no-room");
-  return [{url,title:"Possible Airbnb listing"}];
+  const textIds=new Set(textRows.map(r=>r.url));
+  const named=words ? ranked(words,textRows) : [];
+  const uniqueName=named.length&&named[0].score!==named[1]?.score?named[0].url:"";
+  const candidates=[...votes].map(([url,count])=>({
+    url, count, shared:textIds.has(url), score:2*count+Number(textIds.has(url))
+  })).sort((a,b)=>b.score-a.score);
+  const best=candidates[0];
+  if(best && (best.score===candidates[1]?.score || (uniqueName&&best.url!==uniqueName)))
+    throw new NoMatch("tie");
+  if(best && (best.count>=2||best.shared||(!words&&batches.length===1&&votes.size===1)))
+    return [{url:best.url,title:"Possible match · check the photos"}];
+  // A distinctive title can still succeed when photos have no indexed source.
+  if(!best && uniqueName && (words.trim().split(/\s+/).length>=3||words.length>=10))
+    return [{url:uniqueName,title:"Possible Airbnb listing"}];
+  throw new NoMatch(batches.some(b=>b.length)?"visual-weak":"visual-empty");
 }

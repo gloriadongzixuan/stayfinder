@@ -107,19 +107,19 @@ export class SearchLimit extends Error {
   }
 }
 
-export async function remote(words: string, signal?: AbortSignal, details = "", image = ""): Promise<Hit[]> {
+export async function remote(words: string, signal?: AbortSignal, details = "", images: string[] = []): Promise<Hit[]> {
   const res = await fetch("/api/search", {
     method: "POST", signal, credentials: "omit", redirect: "error",
     referrerPolicy: "no-referrer", cache: "no-store",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(image ? {words,image,visual:true} : details ? { words, details } : { words }),
+    body: JSON.stringify(images.length ? {words,details,images,visual:true} : details ? { words, details } : { words }),
   });
   if (res.status === 429) throw new SearchLimit(res.headers.get("retry-after"));
   if (res.status === 403)
     throw Error((await res.json().catch(() => ({}))).error || "unverified");
   if (!res.ok) throw Error("unavailable");
   const { results, reason } = await res.json();
-  if (results?.length === 0 && ["empty","no-room","weak","tie","host"].includes(reason)) throw Error(reason);
+  if (results?.length === 0 && ["empty","no-room","weak","tie","host","visual-empty","visual-weak"].includes(reason)) throw Error(reason);
   if (!Array.isArray(results)) throw Error("unavailable");
   if (results.length !== 1 || typeof results[0]?.url !== "string") return [];
   const url = listing(results[0].url);

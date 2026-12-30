@@ -105,3 +105,43 @@ sql.exec("UPDATE stay_limits SET uses=1800 WHERE id LIKE 'ds:%'");
 assert.equal((await (await visual(true)).json()).error,"monthly");
 assert.equal(sent,3);
 console.log("DeepSeek: monthly cap, race, rollover, currency, timeout, fallback, image opt-in and official URLs passed");
+
+sql.exec("DELETE FROM stay_limits");
+const requests=[];
+const photos=["/9j/AA==","/9j/BA==","/9j/CA=="];
+async function together(images,visual=true,words="是位于日本青森的民宿"){
+ const body=JSON.stringify({images,visual,words});
+ return onRequestPost({env:enabled,request:new Request(origin+"/api/search",{method:"POST",body,headers:{
+  'CF-Connecting-IP':"192.0.2.18",origin,'content-type':'application/json','content-length':String(Buffer.byteLength(body))}})});
+}
+let mode="agree";
+globalThis.fetch=async(url,opts)=>{
+ if(url.endsWith("/user/balance"))return Response.json({is_available:true,balance_infos:[{currency:"CNY",total_balance:"1.00"}]});
+ const body=JSON.parse(opts.body);
+ requests.push(body);
+ const image=body.image?.base64;
+ const id=image===photos[0]?"111":"222";
+ const row={url:"https://www.airbnb.jp/rooms/"+id,title:"Traditional house",rerank_score:2};
+ let results=image?[row,row]:[];
+ if(mode==="empty")results=[];
+ if(mode==="shared"&&!image)results=[{...row,url:"https://www.airbnb.com/rooms/111"}];
+ return Response.json({type:body.type,results});
+};
+assert.equal((await together(photos,false)).status,400);
+assert.equal((await together([...photos,...photos])).status,400);
+assert.equal((await together(["bad"])).status,400);
+assert.equal(requests.length,0);
+assert.equal((await (await together(photos)).json()).results[0].url,"https://www.airbnb.com/rooms/222");
+assert.equal(requests.length,4);
+assert.equal(requests.filter(x=>x.type==="text").length,1);
+assert.deepEqual(requests.flatMap(x=>x.image?[x.image.base64]:[]).sort(),[...photos].sort());
+assert.ok(requests.every(x=>x.query.includes("日本青森")));
+assert.equal(sql.prepare("SELECT uses FROM stay_limits WHERE id LIKE 'daily:%'").get().uses,1);
+assert.equal(sql.prepare("SELECT uses FROM stay_limits WHERE id LIKE 'ds:%'").get().uses,4);
+assert.equal((await (await together(photos.slice(0,2))).json()).reason,"tie");
+assert.equal((await (await together([photos[0],photos[0]])).json()).reason,"visual-weak");
+mode="shared";
+assert.equal((await (await together(photos.slice(0,2))).json()).results[0].url,"https://www.airbnb.com/rooms/111");
+mode="empty";
+assert.equal((await (await together(photos)).json()).reason,"visual-empty");
+console.log("Passed joint photo/text search, cross-region agreement, duplicate votes, ties, consent and quotas.");
