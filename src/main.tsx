@@ -192,9 +192,6 @@ function App() {
               clear();setVisual(false);setFiles(files.filter((_,n)=>n!==i));
             }}/>)}
           </div>}
-          {files.length===1 && <label style={{display:"block",fontSize:"0.95rem",marginBottom:"1rem"}}>
-            <input type="checkbox" checked={visual} disabled={busy} onChange={e=>{clear();setVisual(e.target.checked);}}/> Search by photo instead. Send a compressed copy to DeepSeek for this search only. Use a room photo without people or personal details.
-          </label>}
           <textarea
             rows={3}
             value={text}
@@ -227,10 +224,22 @@ function App() {
               disabled={busy || wait>0 || (!text.trim() && !files.length)}
               onClick={() => void submit()}
             >
-              {busy ? "Searching…" : wait ? "Retry in "+wait+"s" : "Find my stay"} <ArrowUpRight />
+              {busy ? "Searching…" : wait ? "Retry in "+wait+"s" : visual ? "Search by photo" : "Find my stay"} <ArrowUpRight />
             </button>
           </div>
         </div>
+        {files.length===1 && (
+          <details className="privacy" onToggle={e=>{
+            if(!e.currentTarget.open) setVisual(false);
+          }}>
+            <summary style={{cursor:"pointer"}}>Using a room photo?</summary>
+            <label style={{display:"flex",gap:"0.5rem",alignItems:"baseline",marginTop:"0.5rem"}}>
+              <input type="checkbox" checked={visual} disabled={busy}
+                onChange={e=>{clear();setVisual(e.target.checked);}}/>
+              <span>Send a compressed photo to DeepSeek for this search only. Avoid people and personal details.</span>
+            </label>
+          </details>
+        )}
         <p className="privacy">
           Screenshots are read on your device. Clicking Find my stay sends search terms to Tavily and, if needed, DeepSeek. Only photo search shares an image. Crop out personal details first.
         </p>
