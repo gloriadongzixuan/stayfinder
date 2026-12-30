@@ -236,12 +236,12 @@ function App() {
             <label style={{display:"flex",gap:"0.5rem",alignItems:"baseline",marginTop:"0.5rem"}}>
               <input type="checkbox" checked={visual} disabled={busy}
                 onChange={e=>{clear();setVisual(e.target.checked);}}/>
-              <span>Send a compressed photo to DeepSeek for this search only. Avoid people and personal details.</span>
+              <span>Share a compressed photo with a third-party search service for this search only. Avoid people and personal details.</span>
             </label>
           </details>
         )}
         <p className="privacy">
-          Screenshots are read on your device. Clicking Find my stay sends search terms to Tavily and, if needed, DeepSeek. Only photo search shares an image. Crop out personal details first.
+          Search terms are shared with search providers. Images stay on your device unless you choose photo search.
         </p>
         <div ref={output} className="mt-3">
           <p role="status">{info}</p>
