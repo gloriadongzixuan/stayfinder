@@ -1,3 +1,4 @@
+import { postClues } from "./post.ts";
 import { hostCard } from "./host.ts";
 import { imageQuery, suppliedLinks } from "./match.ts";
 import { clues } from "./search.ts";
@@ -55,14 +56,16 @@ export function imageEvidence(text:string, scans:string[]){
   const clean=scans.map(s=>s.replace(/https?:\/\/[^\s]+/gi,""));
   const headings=clean.filter(structured);
   const cards=clean.filter(s=>hostCard(s));
+  const post=postClues(clean.filter(s=>!structured(s)&&!hostCard(s)));
+  const extra=(...values:string[])=>values.filter(Boolean).join(" ").slice(0,120);
   if(headings.length){
     const title=combine("",headings).words;
-    if(title)return {words:notes||title,details:notes?title.slice(0,120):"",link};
+    if(title)return {words:notes||title,details:notes?extra(title,post):post,link};
   }
   if(cards.length){
     const profile=combine("",cards);
-    if(notes)return {words:notes,details:[profile.words,profile.details].join(" ").slice(0,120),link};
-    return {...profile,link};
+    if(notes)return {words:notes,details:extra(profile.words,profile.details,post),link};
+    return {...profile,details:extra(profile.details,post),link};
   }
-  return {words:notes,details:"",link};
+  return {words:notes||post,details:notes?post:"",link};
 }

@@ -162,3 +162,11 @@ assert.equal((await (await together(photos,true,"")).json()).results[0].url,"htt
 assert.equal(requests.length,3);
 assert.ok(requests.every(r=>r.type==="image_to_image"));
 console.log("Passed image-only routing and combined screenshot clues.");
+
+const post="小梅旅行\n关注\n京 都 的 复 古 民 宿\n房 东 Lina 人很友好。\n在住宅区，有和室。\n电话 123456789\n#京都 #民宿\n点赞 520";
+assert.equal(imageEvidence("",[post]).words,"京都 Lina 复古 和室 住宅区");
+assert.equal(imageEvidence("Japan",[post]).details,"京都 Lina 复古 和室 住宅区");
+assert.equal(imageEvidence("",[heading,post]).details,"京都 Lina 复古 和室 住宅区");
+assert.equal(imageEvidence("",["小梅旅行 关注\n房东 @private \n点赞 520"]).words,"");
+assert.equal(imageEvidence("",["Airbnb in Lisbon\nOur host Paula was lovely"]).words,"Lisbon Paula");
+console.log("Passed caption, host, features, mixed inputs and social noise tests.");
