@@ -60,3 +60,48 @@ assert.equal(calls,6);
 const stored=JSON.stringify(sql.prepare("SELECT * FROM stay_limits").all());
 for(const s of [input,"192.0.2.","local-fixture"])assert.ok(!stored.includes(s));
 console.log("Passed public endpoint, daily and global limits, billing stop and storage checks.");
+
+import {reserveSearch} from "../limits.js";
+const end=Date.UTC(2027,0,31,16);
+const start=end-3600000;
+for(let i=0;i<1798;i++)await reserveSearch(db,start);
+const race=await Promise.allSettled(Array.from({length:20},()=>reserveSearch(db,start)));
+assert.equal(race.filter(x=>x.status==="fulfilled").length,2);
+await assert.rejects(reserveSearch(db,end-60001),/monthly/);
+await assert.rejects(reserveSearch(db,end-500),/monthly/);
+await reserveSearch(db,end);
+const enabled={...env,DEEPSEEK_API_KEY:"sk-fixture"};
+let sent=0,currency="CNY",broken=false;
+globalThis.fetch=async(url,opts)=>{
+ if(url.endsWith("/usage"))return Response.json({account:{current_plan:"Researcher",plan_usage:0,plan_limit:1000,paygo_usage:0,paygo_limit:null,auto_upgrade:false},key:{usage:0,limit:1000}});
+ if(url==="https://api.tavily.com/search")return Response.json({results:[]});
+ assert.equal(opts.headers.Authorization,"Bearer sk-fixture");
+ if(url.endsWith("/user/balance"))return Response.json({is_available:true,balance_infos:[{currency,total_balance:"1.00"}]});
+ assert.equal(url,"https://api.deepseek.com/v1/tools/search");
+ sent++;
+ if(broken)throw Error("timeout");
+ const body=JSON.parse(opts.body);
+ return Response.json({type:body.type,results:[
+ {title:input,url:"https://www.airbnb.com.fake.org/rooms/90",rerank_score:3},
+ {title:input,url:"https://www.airbnb.com/rooms/123456?utm_test=x",rerank_score:2}]});
+};
+sql.exec("DELETE FROM stay_limits");
+const answer=await call("192.0.2.15",enabled);
+assert.equal((await answer.json()).results[0].url,"https://www.airbnb.com/rooms/123456");
+const visual=async consent=>{
+ const body=JSON.stringify({words:"",image:"/9j/AA==",visual:consent});
+ return onRequestPost({env:enabled,request:new Request(origin+"/api/search",{method:"POST",body,headers:{
+  'CF-Connecting-IP':"192.0.2.16",origin,'content-type':'application/json','content-length':String(body.length)}})});
+};
+assert.equal((await visual(false)).status,400);
+assert.equal((await (await visual(true)).json()).results[0].url,"https://www.airbnb.com/rooms/123456");
+currency="USD";
+assert.equal((await visual(true)).status,403);
+assert.equal(sent,2);
+currency="CNY";broken=true;
+assert.equal((await visual(true)).status,502);
+assert.equal(sql.prepare("SELECT uses FROM stay_limits WHERE id LIKE 'ds:%'").get().uses,3);
+sql.exec("UPDATE stay_limits SET uses=1800 WHERE id LIKE 'ds:%'");
+assert.equal((await (await visual(true)).json()).error,"monthly");
+assert.equal(sent,3);
+console.log("DeepSeek: monthly cap, race, rollover, currency, timeout, fallback, image opt-in and official URLs passed");

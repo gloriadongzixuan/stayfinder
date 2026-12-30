@@ -42,3 +42,9 @@ The local CLI uses in-memory counters for a single user. Public deployments use 
 - [Pages Function bindings](https://developers.cloudflare.com/pages/functions/bindings/)
 - [D1 pricing and free limits](https://developers.cloudflare.com/d1/platform/pricing/)
 - [Tavily usage and credits](https://docs.tavily.com/documentation/api-credits)
+
+## Optional DeepSeek Search on Pages
+
+Only enable after checking the current [pricing](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) and obtaining a dedicated CNY account/key with no automatic recharge. Store DEEPSEEK_API_KEY as a **production encrypted secret** in Pages and redeploy. Do not add it to preview builds. Without this secret the primary text provider still works and photo searches are rejected. Remove the secret and redeploy to disable, or revoke the key to stop all versions.
+
+Text search calls DeepSeek only after an inconclusive Tavily search (not on ties, service errors or quota failures). The one-image opt-in path bypasses Tavily. Neither path invokes a paid chat model. The server checks the currency and positive balance, then reserves one request in the shared STAY_LIMITS D1 database before dispatching. Tests against production also count. A maximum of 1,800 attempts per Beijing calendar month at CNY 5 per 1,000 successful searches implies at most CNY 9 at the reviewed price. Timeouts consume a reservation. The counter is not a provider billing cap. Changes in price, other uses of a key, or resetting or replacing the database can invalidate the estimate. Never reset the database mid-month. Keep the prepaid balance limited and review pricing before funding again.

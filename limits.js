@@ -38,3 +38,14 @@ export async function reserveCredit(db, floor, now=Date.now()) {
   const next=Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,1);
   await count(db,"month:"+next,floor,next,1000,"exhausted");
 }
+
+// One shared budget for all production traffic, including tests and timeouts.
+// Beijing calendar month, ¥0.005/search at the reviewed rate. No retries.
+export async function reserveSearch(db, now=Date.now()) {
+  const offset=8*3600000;
+  const local=new Date(now+offset);
+  const end=Date.UTC(local.getUTCFullYear(),local.getUTCMonth()+1,1)-offset;
+  // Avoid dispatches straddling the billing boundary.
+  if(end-now<60000) throw new BudgetStop("monthly");
+  await count(db,"ds:"+end,0,end+86400000,1800,"monthly");
+}

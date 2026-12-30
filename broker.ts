@@ -1,3 +1,4 @@
+import { hostMatches } from "./src/host.ts";
 import { listing, officialUrl } from "./src/search.ts";
 import { ranked, SearchLimit, type Hit } from "./src/match.ts";
 export function targetedQuery(words: string) {
@@ -173,6 +174,16 @@ export function broker(key: string | undefined, clock = Date.now, confirmedOff =
     }
   }
   async function search(words: string, details: string) {
+    const host=words.match(/^hosted by ([\p{L}][\p{L}’' .-]{1,54})$/iu)?.[1];
+    if(host){
+      const found:Row[]=[];
+      for(const query of ['site:airbnb.com/rooms "'+host+'" '+details.replace(/["“”]/g," "), '"Hosted by '+host+'" Airbnb']){
+        found.push(...await request(query.trim(),true));
+      }
+      const url=hostMatches(host,details,found);
+      if(!url)throw new NoMatch("host");
+      return [{url,title:"Possible Airbnb listing"}];
+    }
     const heading=fullHeading(words);
     const focused = heading ? '"' + heading.name + '" ' + heading.city + ' Airbnb' : targetedQuery(words);
     const rows: any[] = [];

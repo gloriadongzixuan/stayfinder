@@ -14,7 +14,7 @@ Already have a full Airbnb room link? StayFinder strips tracking parameters in t
 
 ## What the app can find
 
-StayFinder reads **text in images**. A screenshot showing the title and city works best. For a photo of an interior with no readable text, add a name or other distinctive clues. There is no visual reverse image search or automatic translation.
+StayFinder reads **text in images**. A screenshot showing the title and city works best. For a photo of an interior with no readable text, add a name or other distinctive clues. On a configured Pages deployment you can opt in to a separate visual search for one room photo. The local CLI supports text search only.
 
 The browser runs Tesseract locally. It loads English, French, Spanish, Simplified Chinese, Japanese and Korean plus up to two supported browser preferences. The build includes 18 OCR models covering 17 languages, counting both Chinese scripts together.
 
@@ -41,7 +41,7 @@ For frontend development, leave the local server running and use `npm run dev` i
 
 ## Privacy and limits
 
-Images stay in the browser. Typed and extracted search terms may go to the server and Tavily. Crop personal details out first. Each online submission can use up to two Basic search credits. The public configuration uses Cloudflare D1 for shared quota counters. Five submissions per IP address per UTC day are allowed. People on the same network can share that limit.
+By default images stay in the browser. Typed and extracted search terms may go to the server and Tavily, then optionally DeepSeek after an inconclusive search. Explicit photo search sends a compressed JPEG and the typed clues to DeepSeek through the server. Only share images you have permission to use. Crop personal details out first. Each online submission can use up to two Basic search credits. The public configuration uses Cloudflare D1 for shared quota counters. Optional paid search uses a separate monthly counter. See DEPLOY.md before enabling it. Five submissions per IP address per UTC day are allowed. People on the same network can share that limit.
 
 [Privacy and usage](public/privacy.html) · [Cloudflare deployment](DEPLOY.md) · [Third-party notices](NOTICES.txt)
 

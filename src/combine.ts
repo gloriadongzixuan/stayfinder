@@ -1,3 +1,4 @@
+import { hostCard } from "./host.ts";
 import { imageQuery, suppliedLinks } from "./match.ts";
 import { clues } from "./search.ts";
 
@@ -13,7 +14,13 @@ export function combine(text: string, scans: string[]): Evidence {
   if (links.length > 1) throw Error("conflict");
   if (links.length) return {words:links[0].url,details:""};
   const notes = clues(text);
-  const evidence = scans.map(raw => ({
+  const cards=scans.map(hostCard).filter(c=>c!==undefined);
+  if(new Set(cards.map(c=>fold(c.name))).size>1)throw Error("conflict");
+  if(cards.length && !scans.some(structured)){
+    const card=cards[0];
+    return {words:"Hosted by "+card.name,details:[notes,...card.tags].filter(Boolean).join(" ").slice(0,120)};
+  }
+  const evidence = scans.filter(s=>!hostCard(s)||structured(s)).map(raw => ({
     words: imageQuery(raw, true), heading: structured(raw),
   })).filter(x => x.words && (x.heading || /[\p{L}]{4,}/u.test(x.words)));
   const names = evidence.filter(x=>x.heading);
@@ -23,10 +30,10 @@ export function combine(text: string, scans: string[]): Evidence {
   if (!first) throw Error("unreadable");
   const primary = fold(first);
   const extra = new Set<string>();
-  for (const value of [notes,...evidence.map(e=>e.words)]) {
+  for (const value of [notes,...cards.map(c=>c.name),...evidence.map(e=>e.words)]) {
     const key=fold(value);
     if (!key || primary.includes(key) || /@|tvly-|https?:|(?:\d[ .()-]*){7}/i.test(value)) continue;
-    if (!names.length || value===notes || names.some(n=>n.words===value) || /^(?:room|guest suite|home|entire .+) in /i.test(value))
+    if (!names.length || value===notes || cards.some(c=>c.name===value) || names.some(n=>n.words===value) || /^(?:room|guest suite|home|entire .+) in /i.test(value))
       extra.add(value);
   }
   // Don't silently return one of two unrelated screenshot headings.

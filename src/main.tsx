@@ -8,7 +8,7 @@ import {
   SearchLimit,
   type Hit,
 } from "./match";
-import { readImages } from "./ocr";
+import { photoQuery, readImages } from "./ocr";
 import "./style.css";
 
 function LinkResult({ url, title }: Hit) {
@@ -67,6 +67,7 @@ function Thumb({file, disabled, remove, index}: {file:File; disabled:boolean; re
 function App() {
   const [text,setText]=useState("");
   const [files,setFiles]=useState<File[]>([]);
+  const [visual,setVisual]=useState(false);
   const [drag,setDrag]=useState(false);
   const [busy,setBusy]=useState(false);
   const [info,setInfo]=useState("");
@@ -85,6 +86,7 @@ function App() {
   function add(list:FileList) {
     if(pending.current||!list.length)return;
     clear();
+    setVisual(false);
     const next=[...files];
     let invalid=0;
     for(const file of Array.from(list)){
@@ -103,6 +105,15 @@ function App() {
       const given=suppliedLinks(text);
       if(!given.length&&text.trim().length>240){setInfo("Use up to 240 characters.");return;}
       if(given.length>1)throw Error("conflict");
+      if(visual&&files.length===1&&!given.length){
+        setVisual(false);
+        setInfo("Searching by photo…");
+        const image=await photoQuery(files[0]);
+        const [result]=await remote(text.trim(),AbortSignal.timeout(23000),"",image);
+        if(result){setHit(result);setInfo("Possible visual match. Check the photos on Airbnb.");}
+        else setInfo("No clear photo match.");
+        return;
+      }
       const scans=given.length||!files.length ? [] : await readImages(files,n=>setInfo("Reading screenshot "+n+" of "+files.length+"…"));
       const {words,details}=combine(text.trim(),scans);
       const direct=suppliedLinks(words);
@@ -112,13 +123,14 @@ function App() {
         return;
       }
       setInfo("Searching online…");
-      const found=await remote(words,AbortSignal.timeout(47000),details);
+      const found=await remote(words,AbortSignal.timeout(61000),details);
       if(found.length===1){setHit(found[0]);setInfo("Check this match before saving.");}
       else setInfo("No verified listing found.");
     }catch(e){
       const err=e as Error;
       if(err instanceof SearchLimit){setWait(err.seconds);setInfo("Search is temporarily limited.");return;}
       const messages:Record<string,string>={
+        host:"I found a host name but couldn’t verify one listing. Add the city or a screenshot of the listing title.",
         empty:"No results. Try a shorter name and city.",
         "no-room":"No direct Airbnb room links found.",
         weak:"I couldn’t confirm the exact listing. Add a screenshot showing the name and city.",
@@ -129,6 +141,8 @@ function App() {
         missing:"Online search is offline. Full Airbnb room links still work.",
         auth:"Online search is temporarily unavailable.",
         daily:"This network has used its five daily searches. Try again after 00:00 UTC.",
+        monthly:"The monthly search budget has been reached. Photo search and backup search are paused.",
+        "ds-offline":"Backup and photo search are unavailable. Try a listing title and city.",
         exhausted:"Free search allowance used up. Search is paused.",
       };
       setInfo(messages[err.message] || (/^(usage-|plan-|key-|paygo-|billing-|confirm-|unverified)/.test(err.message)
@@ -175,9 +189,12 @@ function App() {
         >
           {files.length>0 && <div className="previews">
             {files.map((file,i)=><Thumb key={i} file={file} index={i+1} disabled={busy} remove={()=>{
-              clear();setFiles(files.filter((_,n)=>n!==i));
+              clear();setVisual(false);setFiles(files.filter((_,n)=>n!==i));
             }}/>)}
           </div>}
+          {files.length===1 && <label style={{display:"block",fontSize:"0.95rem",marginBottom:"1rem"}}>
+            <input type="checkbox" checked={visual} disabled={busy} onChange={e=>{clear();setVisual(e.target.checked);}}/> Search by photo instead. Send a compressed copy to DeepSeek for this search only. Use a room photo without people or personal details.
+          </label>}
           <textarea
             rows={3}
             value={text}
@@ -215,7 +232,7 @@ function App() {
           </div>
         </div>
         <p className="privacy">
-          Images stay on your device. Only when you click Find my stay will search terms go to Tavily. Crop out personal details first.
+          Screenshots are read on your device. Clicking Find my stay sends search terms to Tavily and, if needed, DeepSeek. Only photo search shares an image. Crop out personal details first.
         </p>
         <div ref={output} className="mt-3">
           <p role="status">{info}</p>

@@ -109,3 +109,22 @@ export async function readImages(files: File[], progress:(n:number)=>void) {
     URL.revokeObjectURL(path);
   }
 }
+
+// Only called for an explicit, one-shot photo search. Re-encoding strips EXIF.
+export async function photoQuery(file: File) {
+  const image=await createImageBitmap(file);
+  try{
+    const canvas=document.createElement("canvas");
+    const scale=Math.min(1,960/Math.max(image.width,image.height));
+    canvas.width=Math.max(1,Math.round(image.width*scale));
+    canvas.height=Math.max(1,Math.round(image.height*scale));
+    const ctx=canvas.getContext("2d");
+    if(!ctx)throw Error("unreadable");
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    for(const quality of [0.8,0.6,0.4]){
+      const base64=canvas.toDataURL("image/jpeg",quality).split(",")[1];
+      if(base64&&base64.length<=800000)return base64;
+    }
+    throw Error("unreadable");
+  }finally{image.close();}
+}

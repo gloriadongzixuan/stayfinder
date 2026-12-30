@@ -254,3 +254,15 @@ assert.equal((await confirmed()(multi,"Lakeshore"))[0].url,canonical);
 assert.ok(sent.at(-1).endsWith(" Lakeshore"));
 await assert.rejects(confirmed()(multi,"a@example.com"),BudgetStop);
 console.log("Passed multi-image grouping, details, omissions, contradictory rooms and two-pass corroboration");
+
+import {hostMatches} from "./src/host.ts";
+const card="认识 你 的 房东\n190 条\n4.98\nLena Dale\n超 赞 房东\n我 会 把 大 量 时间 用 于 : 弹 吉 他 、 散 步\n说 英语 、 韩 语 和 中 文\nprivate biography";
+const hc=combine("",[card]);
+assert.deepEqual(hc,{words:"Hosted by Lena Dale",details:"guitar walking English Korean Chinese"});
+assert.deepEqual(combine("",[card,shot]),{words:label+" Kyoto",details:"Lena Dale"});
+const hr={url:canonical,content:"Hosted by Lena Dale. Speaks Korean and English. Loves guitar."};
+assert.equal(hostMatches("Lena Dale",hc.details,[hr]),canonical);
+assert.equal(hostMatches("Lena Dale",hc.details,[hr,{...hr,url:other}]),"");
+assert.equal(hostMatches("Lena Dale",hc.details,[{...hr,content:"Hosted by Lena Dale"}]),"");
+assert.equal(hostMatches("Lena Dale",hc.details,[{...hr,url:"https://airbnb.com.fake.org/rooms/123"}]),"");
+console.log("Passed host profile extraction, ambiguous host and domain checks");
