@@ -75,7 +75,26 @@ function App() {
   const [wait,setWait]=useState(0);
   const picker=useRef<HTMLInputElement>(null);
   const output=useRef<HTMLDivElement>(null);
-  const pending=useRef(false);
+  const pending=useRef<AbortController | null>(null);
+  const editor=useRef<HTMLTextAreaElement>(null);
+  const cached=useRef<{files:File[], job:Promise<string[]>} | null>(null);
+  function edit(value:string){
+    pending.current?.abort();
+    pending.current=null;
+    setBusy(false);
+    setText(value);
+    clear();
+  }
+  function scan(){
+    if(cached.current?.files===files)return cached.current.job;
+    const job=readImages(files,n=>{
+      if(pending.current && cached.current?.files===files)
+        setInfo("Reading screenshot "+n+" of "+files.length+"…");
+    });
+    cached.current={files,job};
+    job.catch(()=>{if(cached.current?.job===job)cached.current=null;});
+    return job;
+  }
   useEffect(()=>{
     if(!wait)return;
     const timer=setTimeout(()=>setWait(wait-1),1000);
@@ -93,12 +112,20 @@ function App() {
       if(!["image/jpeg","image/png","image/webp"].includes(file.type)||!file.size||file.size>12*1024*1024){invalid++;continue;}
       next.push(file);
     }
+    cached.current=null;
     setFiles(next);
     if(invalid)setInfo("Some files were skipped. Add JPG, PNG or WebP images up to 12 MB each.");
   }
   async function submit(){
     if(pending.current || wait || (!text.trim()&&!files.length))return;
-    pending.current=true;
+    const request=new AbortController();
+    pending.current=request;
+    const stale=()=>pending.current!==request;
+    let timer:ReturnType<typeof setTimeout> | undefined;
+    function timed(ms:number){
+      timer=setTimeout(()=>request.abort(),ms);
+      return request.signal;
+    }
     setBusy(true);
     clear();
     try{
@@ -109,12 +136,19 @@ function App() {
         setVisual(false);
         setInfo("Searching by photo…");
         const image=await photoQuery(files[0]);
-        const [result]=await remote(text.trim(),AbortSignal.timeout(23000),"",image);
+        if(stale())return;
+        const [result]=await remote(text.trim(),timed(23000),"",image);
+        if(stale())return;
         if(result){setHit(result);setInfo("Possible visual match. Check the photos on Airbnb.");}
         else setInfo("No clear photo match.");
         return;
       }
-      const scans=given.length||!files.length ? [] : await readImages(files,n=>setInfo("Reading screenshot "+n+" of "+files.length+"…"));
+      let scans:string[]=[];
+      if(!given.length && files.length){
+        setInfo("Reading screenshots…");
+        scans=await scan();
+        if(stale())return;
+      }
       const {words,details}=combine(text.trim(),scans);
       const direct=suppliedLinks(words);
       if(direct.length){
@@ -123,10 +157,12 @@ function App() {
         return;
       }
       setInfo("Searching online…");
-      const found=await remote(words,AbortSignal.timeout(61000),details);
+      const found=await remote(words,timed(61000),details);
+      if(stale())return;
       if(found.length===1){setHit(found[0]);setInfo("Check this match before saving.");}
       else setInfo("No verified listing found.");
     }catch(e){
+      if(stale())return;
       const err=e as Error;
       if(err instanceof SearchLimit){setWait(err.seconds);setInfo("Search is temporarily limited.");return;}
       const messages:Record<string,string>={
@@ -148,7 +184,10 @@ function App() {
       setInfo(messages[err.message] || (/^(usage-|plan-|key-|paygo-|billing-|confirm-|unverified)/.test(err.message)
         ? "Free account check failed. Search is paused."
         : "Couldn’t complete the search. Try again later."));
-    }finally{pending.current=false;setBusy(false);}
+    }finally{
+      clearTimeout(timer);
+      if(!stale()){pending.current=null;setBusy(false);}
+    }
   }
   return (
     <>
@@ -170,18 +209,23 @@ function App() {
         </p>
         <div
           className={"composer " + (drag ? "drag" : "")}
+          onClick={e=>{
+            if(e.target instanceof Element && !e.target.closest("button,input,textarea"))
+              editor.current?.focus();
+          }}
           onDragOver={(e) => {
             e.preventDefault();
             setDrag(true);
           }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => {
-            e.preventDefault();
             setDrag(false);
+            if(!e.dataTransfer.files.length)return;
+            e.preventDefault();
             add(e.dataTransfer.files);
           }}
           onPaste={(e)=>{
-            if(e.clipboardData.files.length){
+            if(e.clipboardData.files.length && !e.clipboardData.getData("text/plain")){
               e.preventDefault();
               add(e.clipboardData.files);
             }
@@ -189,16 +233,16 @@ function App() {
         >
           {files.length>0 && <div className="previews">
             {files.map((file,i)=><Thumb key={i} file={file} index={i+1} disabled={busy} remove={()=>{
-              clear();setVisual(false);setFiles(files.filter((_,n)=>n!==i));
+              clear();setVisual(false);cached.current=null;setFiles(files.filter((_,n)=>n!==i));
             }}/>)}
           </div>}
           <textarea
             rows={3}
             value={text}
-            readOnly={busy}
+            ref={editor}
             aria-label="Property name, description or link"
             placeholder="Paste a link, enter a name, or describe the stay…"
-            onChange={(e)=>{setText(e.target.value);clear();}}
+            onChange={e=>edit(e.currentTarget.value)}
           />
           <div className="flex justify-between items-center gap-2 flex-wrap">
             <input
